@@ -10,6 +10,7 @@ from .config import ALLOWED_EXTENSIONS, MAX_UPLOAD_BYTES
 from .pipeline import process_audio, transcribe_only
 from .search import search_segments
 from .store import list_episodes, load_episode
+from . import azsearch
 from .telemetry import record_search_latency, telemetry_summary
 from .tts import DEFAULT_VOICE, VOICES
 
@@ -109,15 +110,26 @@ def episode_detail(episode_id):
 def search():
     person = request.args.get("person")
     topic = request.args.get("topic")
-    out = search_segments(
-        list_episodes(),
-        q=request.args.get("q", ""),
-        person=person,
-        topic=topic,
-        episode=request.args.get("episode"),
-    )
+    q = request.args.get("q", "")
+    episode = request.args.get("episode")
+    if azsearch.is_configured():
+        try:
+            return jsonify(azsearch.search_segments(q, person, topic, episode))
+        except Exception as err:  # noqa: BLE001
+            app.logger.warning("Azure AI Search failed, using local search: %s", err)
+    out = search_segments(list_episodes(), q=q, person=person, topic=topic, episode=episode)
     record_search_latency(out["latency_ms"], "filtered" if (person or topic) else "text")
+    out["backend"] = "local"
     return jsonify(out)
+
+
+@app.post("/reindex")
+def reindex():
+    """Rebuild the Azure AI Search index from the stored episode JSON files."""
+    if not azsearch.is_configured():
+        return jsonify(error="Azure AI Search is not configured."), 400
+    count = azsearch.reindex_all(list_episodes())
+    return jsonify(indexed_segments=count)
 
 
 @app.get("/voices")

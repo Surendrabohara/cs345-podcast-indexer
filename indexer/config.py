@@ -24,6 +24,8 @@ class Settings:
     speech_region: str = os.getenv("AZURE_SPEECH_REGION", "")
     language_key: str = os.getenv("AZURE_LANGUAGE_KEY", "")
     language_endpoint: str = os.getenv("AZURE_LANGUAGE_ENDPOINT", "")
+    search_endpoint: str = os.getenv("AZURE_SEARCH_ENDPOINT", "")
+    search_key: str = os.getenv("AZURE_SEARCH_KEY", "")
     appinsights_connection_string: str = os.getenv("APPLICATIONINSIGHTS_CONNECTION_STRING", "")
 
 

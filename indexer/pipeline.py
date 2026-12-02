@@ -11,6 +11,7 @@ from .analyze import analyze_segments, overall_sentiment
 from .audio import NoSpeechError, convert_to_wav, wav_duration_seconds
 from .segments import build_segments
 from .store import save_episode
+from . import azsearch
 from .telemetry import (
     emit_pipeline_event, emit_pipeline_metrics, log_pipeline_call, timed_stage, tracer,
 )
@@ -85,6 +86,14 @@ def process_audio(src_path: Path, title: str, language: str = "en-US", voice: st
             }
             save_episode(episode)
 
+            # Track 1: add the segments to the Azure AI Search index (never fails the request)
+            indexed = 0
+            if azsearch.is_configured():
+                try:
+                    indexed = azsearch.index_episode(episode)
+                except Exception as err:  # noqa: BLE001
+                    root_span.set_attribute("index.error", str(err)[:200])
+
             # Stage 3: text to speech (a spoken summary of the result)
             stage = "text_to_speech"
             with tracer.start_as_current_span("stage.text_to_speech") as tts_span:
@@ -105,4 +114,4 @@ def process_audio(src_path: Path, title: str, language: str = "en-US", voice: st
             emit_pipeline_event({}, {}, audio_format, success=False, error_stage=stage, error_msg=str(err))
             raise
 
-    return {**episode, "summary_text": summary, **tts_result}
+    return {**episode, "indexed_segments": indexed, "summary_text": summary, **tts_result}

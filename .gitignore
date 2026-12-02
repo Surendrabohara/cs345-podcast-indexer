@@ -18,3 +18,8 @@ data/
 *.tfstate
 *.tfstate.*
 terraform.tfvars
+
+# Deploy and local logs
+deploy.zip
+server.log
+terraform/.terraform/

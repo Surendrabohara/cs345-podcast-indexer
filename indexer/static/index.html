@@ -42,6 +42,7 @@
     <input type="text" id="topic" placeholder="Topic filter">
     <button id="go">Search</button>
     <div id="summary" class="meta"></div>
+    <div id="facets" class="meta"></div>
     <div id="results"></div>
   </section>
 
@@ -135,7 +136,20 @@ $("go").onclick = async () => {
   if ($("person").value) params.set("person", $("person").value);
   if ($("topic").value) params.set("topic", $("topic").value);
   const data = await (await fetch("/search?" + params)).json();
-  $("summary").textContent = `${data.results.length} result(s) in ${data.latency_ms} ms`;
+  $("summary").textContent = `${data.results.length} result(s) in ${data.latency_ms} ms (${data.backend})`;
+  const fbox = $("facets");
+  fbox.textContent = "";
+  for (const [name, values] of Object.entries(data.facets || {})) {
+    if (!values.length || name === "sentiment") continue;
+    fbox.append(name + ": ");
+    for (const f of values.slice(0, 6)) {
+      const b = document.createElement("button");
+      b.textContent = `${f.value} (${f.count})`;
+      b.onclick = () => { $(name === "people" ? "person" : "topic").value = f.value; $("go").click(); };
+      fbox.append(b);
+    }
+    fbox.append(document.createElement("br"));
+  }
   const box = $("results");
   box.textContent = "";
   for (const h of data.results) {
