@@ -17,6 +17,15 @@ from .telemetry import (
 )
 from .tts import DEFAULT_VOICE, build_summary, synthesize
 from .transcribe import to_transcript, transcribe_file
+from . import confidence
+
+
+def _log_confidence(transcript: dict, info: dict) -> None:
+    """Write scores to SQLite. A logging problem must never fail the request."""
+    try:
+        confidence.log_transcription(transcript, info)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def transcribe_only(src_path: Path, language: str = "en-US") -> dict:
@@ -24,8 +33,10 @@ def transcribe_only(src_path: Path, language: str = "en-US") -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         wav = convert_to_wav(Path(src_path), Path(tmp) / "audio.wav")
         duration = wav_duration_seconds(wav)
-        phrases = transcribe_file(wav, language=language)
-    return to_transcript(phrases, language, duration)
+        phrases, info = confidence.transcribe_with_retry(wav, language, transcribe=transcribe_file)
+    result = confidence.annotate(to_transcript(phrases, info["final_language"], duration), info)
+    _log_confidence(result, info)
+    return result
 
 
 def process_audio(src_path: Path, title: str, language: str = "en-US", voice: str = DEFAULT_VOICE) -> dict:
@@ -45,13 +56,19 @@ def process_audio(src_path: Path, title: str, language: str = "en-US", voice: st
                     with tempfile.TemporaryDirectory() as tmp:
                         wav = convert_to_wav(Path(src_path), Path(tmp) / "audio.wav")
                         duration = wav_duration_seconds(wav)
-                        phrases = transcribe_file(wav, language=language)
-                    return phrases, to_transcript(phrases, language, duration)
+                        phrases, info = confidence.transcribe_with_retry(wav, language, transcribe=transcribe_file)
+                    result = confidence.annotate(to_transcript(phrases, info["final_language"], duration), info)
+                    return phrases, result
 
                 (phrases, transcript), stt_ms = timed_stage(stt_stage)
                 if not phrases or not transcript["transcript"].strip():
                     raise NoSpeechError("No speech was detected in this recording. Try again and speak clearly.")
                 stt_span.set_attribute("stt.confidence", transcript["confidence"])
+                retry = transcript["retry"]
+                stt_span.set_attribute("stt.retried", retry["retried"])
+                stt_span.set_attribute("stt.language_used", retry["final_language"])
+                stt_span.set_attribute("stt.low_confidence_words", len(transcript["low_confidence_words"]))
+                _log_confidence(transcript, retry)
                 stt_span.set_attribute("stt.word_count", len(transcript["transcript"].split()))
                 stt_span.set_attribute("duration_ms", stt_ms)
 
@@ -78,6 +95,10 @@ def process_audio(src_path: Path, title: str, language: str = "en-US", voice: st
                 "language": language,
                 "duration_seconds": transcript["duration_seconds"],
                 "confidence": transcript["confidence"],
+                "language_used": transcript["retry"]["final_language"],
+                "retry": transcript["retry"],
+                "words": transcript["words"],
+                "low_confidence_words": transcript["low_confidence_words"],
                 "transcript": transcript["transcript"],
                 "sentiment": sentiment,
                 "entity_count": len(entities),

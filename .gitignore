@@ -23,3 +23,10 @@ terraform.tfvars
 deploy.zip
 server.log
 terraform/.terraform/
+deploy.zip
+logs/
+logs2/
+logs.zip
+logs2.zip
+.DS_Store
+*.pdf

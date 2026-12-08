@@ -10,7 +10,7 @@ from .config import ALLOWED_EXTENSIONS, MAX_UPLOAD_BYTES
 from .pipeline import process_audio, transcribe_only
 from .search import search_segments
 from .store import list_episodes, load_episode
-from . import azsearch
+from . import azsearch, confidence
 from .telemetry import record_search_latency, telemetry_summary
 from .tts import DEFAULT_VOICE, VOICES
 
@@ -130,6 +130,12 @@ def reindex():
         return jsonify(error="Azure AI Search is not configured."), 400
     count = azsearch.reindex_all(list_episodes())
     return jsonify(indexed_segments=count)
+
+
+@app.get("/stats")
+def stats():
+    """Part H: aggregate confidence statistics from the SQLite log."""
+    return jsonify(confidence.stats())
 
 
 @app.get("/voices")

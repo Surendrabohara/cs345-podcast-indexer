@@ -14,6 +14,8 @@
     .time { font-weight: 600; }
     .tag { display: inline-block; background: #eef2ff; border-radius: 4px; padding: 0 .4rem; margin-right: .3rem; font-size: .8rem; }
     #status { color: #555; }
+    .low { background: #fff3a3; border-bottom: 2px solid #e0a800; border-radius: 2px; padding: 0 .1rem; }
+    #words { line-height: 1.8; }
   </style>
 </head>
 <body>
@@ -31,6 +33,8 @@
       <audio id="player" controls></audio>
       <div id="spoken" class="meta"></div>
       <p id="transcript"></p>
+      <div class="meta" id="retrynote"></div>
+      <p id="words"></p>
       <div id="tags"></div>
     </div>
   </section>
@@ -116,6 +120,7 @@ $("upload").onclick = async () => {
   $("player").src = "data:audio/mpeg;base64," + body.audio_base64;
   $("spoken").textContent = body.summary_text;
   $("transcript").textContent = body.transcript;
+  showConfidence(body);
   const tags = $("tags");
   tags.textContent = "";
   const seen = new Set();
@@ -130,6 +135,27 @@ $("upload").onclick = async () => {
   }
   loadEpisodes();
 };
+
+function showConfidence(body) {
+  const r = body.retry || {};
+  const low = body.low_confidence_words || [];
+  let note = `Confidence ${body.confidence} (${body.language_used || "en-US"}).`;
+  if (r.retried) {
+    const tried = (r.attempts || []).map(a => `${a.language} ${a.confidence}`).join(", ");
+    note += r.retry_improved ? ` Retried with another language hint and kept the better result (${tried}).`
+                             : ` Retried with another language hint, no better result (${tried}).`;
+  }
+  note += low.length ? ` ${low.length} low-confidence word(s) highlighted below (under 0.70).` : " No low-confidence words.";
+  $("retrynote").textContent = note;
+  const box = $("words");
+  box.textContent = "";
+  for (const w of body.words || []) {
+    const s = document.createElement("span");
+    s.textContent = w.word + " ";
+    if (w.low) { s.className = "low"; s.title = "confidence " + w.confidence; }
+    box.append(s);
+  }
+}
 
 $("go").onclick = async () => {
   const params = new URLSearchParams({ q: $("q").value });

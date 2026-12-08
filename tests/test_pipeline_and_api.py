@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from indexer import main, pipeline, store
+from indexer import azsearch, confidence, main, pipeline, store
 from indexer.transcribe import to_transcript
 
 
@@ -39,6 +39,8 @@ def fake_analyze(segments, language="en"):
 
 @pytest.fixture()
 def fakes(tmp_path, monkeypatch):
+    monkeypatch.setattr(azsearch, "is_configured", lambda: False)  # never touch the real index in tests
+    monkeypatch.setattr(confidence, "DB_PATH", tmp_path / "confidence.db")
     monkeypatch.setattr(pipeline, "convert_to_wav", fake_convert)
     monkeypatch.setattr(pipeline, "transcribe_file", fake_transcribe)
     monkeypatch.setattr(pipeline, "analyze_segments", fake_analyze)
